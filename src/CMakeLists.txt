@@ -24,9 +24,10 @@ endfunction()
 include(GNUInstallDirs)
 
 lobster_add_module(core SOURCES core/error.cpp)
+lobster_add_module(book SOURCES book/price_level.cpp book/order_book.cpp DEPENDS lobster::core)
 
 add_library(lobster_lobster INTERFACE)
 add_library(lobster::lobster ALIAS lobster_lobster)
 set_target_properties(lobster_lobster PROPERTIES EXPORT_NAME lobster)
-target_link_libraries(lobster_lobster INTERFACE lobster::core)
+target_link_libraries(lobster_lobster INTERFACE lobster::core lobster::book)
 install(TARGETS lobster_lobster EXPORT lobsterTargets)
