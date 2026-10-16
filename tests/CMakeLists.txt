@@ -22,7 +22,8 @@ add_executable(
   core/expected_test.cpp
   core/types_test.cpp
   book/order_book_test.cpp
-  book/price_level_test.cpp)
+  book/price_level_test.cpp
+  engine/matching_engine_test.cpp)
 
 target_link_libraries(lobster_tests PRIVATE lobster::lobster GTest::gtest GTest::gtest_main)
 lobster_set_warnings(lobster_tests)
