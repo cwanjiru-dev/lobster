@@ -5,6 +5,8 @@
 #include <type_traits>
 #include <unordered_set>
 
+#include "support/printers.hpp"
+
 namespace lobster {
 namespace {
 

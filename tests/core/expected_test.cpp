@@ -5,6 +5,8 @@
 #include <memory>
 #include <string>
 
+#include "support/printers.hpp"
+
 namespace lobster {
 namespace {
 
