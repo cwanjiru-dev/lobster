@@ -52,7 +52,9 @@ TEST(Codec, ToleratesExtraWhitespaceAndCrlf) {
 }
 
 TEST(Codec, SkipsBlankAndCommentLines) {
-  for (const std::string_view line : {"", "   ", "\r", "# header", "   # indented comment"}) {
+  for (const std::string_view line :
+       {"", "   ", "\r", "# header", "   # indented comment",
+        "# a long comment with many more than ten whitespace separated words in it"}) {
     const auto r = parse_command(line);
     ASSERT_TRUE(r.has_value()) << line;
     EXPECT_FALSE(r->has_value()) << line;

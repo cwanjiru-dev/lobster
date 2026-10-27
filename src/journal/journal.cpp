@@ -22,6 +22,8 @@ Expected<void> JournalWriter::flush() {
   return {};
 }
 
+void EventPrinter::on_event(const Event& event) { *out_ << format_event(event) << '\n'; }
+
 Expected<ReplaySummary> replay(std::istream& in, MatchingEngine& engine) {
   ReplaySummary summary;
   std::string line;

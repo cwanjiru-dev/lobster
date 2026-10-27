@@ -30,6 +30,16 @@ class JournalWriter {
   std::size_t written_{};
 };
 
+/// EventSink that writes format_event() lines to a stream. Non-owning.
+class EventPrinter final : public EventSink {
+ public:
+  explicit EventPrinter(std::ostream& out) noexcept : out_(&out) {}
+  void on_event(const Event& event) override;
+
+ private:
+  std::ostream* out_;
+};
+
 struct ReplaySummary {
   std::size_t lines{};     ///< Physical lines read, including comments.
   std::size_t commands{};  ///< Commands executed.

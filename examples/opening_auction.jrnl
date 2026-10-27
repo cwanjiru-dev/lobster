@@ -1,0 +1,28 @@
+# A short continuous-trading session used in the README and as a CLI smoke test.
+# Format: see include/lobster/journal/codec.hpp
+
+# Market makers build the book
+NEW 1 100 BUY  LIMIT 9950 300 GTC
+NEW 2 100 SELL LIMIT 10050 300 GTC
+NEW 3 101 BUY  LIMIT 9975 150 GTC POST_ONLY
+NEW 4 101 SELL LIMIT 10025 150 GTC POST_ONLY
+NEW 5 102 SELL LIMIT 10025 100 GTC
+
+# A post-only order that would cross is rejected
+NEW 6 103 BUY LIMIT 10025 50 GTC POST_ONLY
+
+# An aggressive buyer sweeps the best ask level and part of the next
+NEW 7 200 BUY LIMIT 10050 400 IOC
+
+# Fill-or-kill that cannot be satisfied is rejected without side effects
+NEW 8 201 SELL LIMIT 9950 1000 FOK
+
+# Maker reprices (loses priority), then trims size (keeps priority)
+REPLACE 1 9960 300
+REPLACE 3 9975 100
+
+# Market sell hits the bids
+NEW 9 202 SELL MARKET 0 200 IOC
+
+CANCEL 4
+CANCEL 2

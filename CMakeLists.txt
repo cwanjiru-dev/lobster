@@ -39,6 +39,10 @@ if(LOBSTER_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
 
+if(LOBSTER_BUILD_TOOLS)
+  add_subdirectory(tools)
+endif()
+
 # --------------------------------------------------------------------------
 # Install / package export
 # --------------------------------------------------------------------------

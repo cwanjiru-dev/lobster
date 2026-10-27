@@ -1,5 +1,6 @@
 #include "lobster/journal/codec.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstddef>
@@ -178,9 +179,13 @@ std::string join(const Parts&... parts) {
 }  // namespace
 
 Expected<std::optional<Command>> parse_command(std::string_view line) {
+  // Comments are free text: detect them before tokenizing so that their
+  // length is unconstrained.
+  const auto first = std::find_if_not(line.begin(), line.end(), is_space);
+  if (first == line.end() || *first == '#') return std::optional<Command>{};
+
   const Tokens t{line};
   if (t.overflow()) return parse_error("too many tokens");
-  if (t.size() == 0 || t[0].starts_with('#')) return std::optional<Command>{};
 
   const std::string_view verb = t[0];
   if (verb == "NEW") return parse_new(t);

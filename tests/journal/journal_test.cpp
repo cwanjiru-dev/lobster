@@ -108,5 +108,18 @@ TEST(JournalWriter, ReportsFailedStream) {
   EXPECT_EQ(writer.flush().error().code, ErrorCode::kIoError);
 }
 
+TEST(EventPrinter, WritesOneLinePerEvent) {
+  std::ostringstream out;
+  EventPrinter printer{out};
+  MatchingEngine engine{EngineConfig{}, &printer};
+  std::istringstream in{"NEW 1 1 SELL LIMIT 100 5 GTC\nNEW 2 2 BUY LIMIT 100 2 GTC\n"};
+  ASSERT_TRUE(replay(in, engine));
+  EXPECT_EQ(out.str(),
+            "1 ACCEPTED 1 SELL 100 5\n"
+            "2 RESTED 1 SELL 100 5\n"
+            "3 ACCEPTED 2 BUY 100 2\n"
+            "4 TRADE 2 1 BUY 100 2\n");
+}
+
 }  // namespace
 }  // namespace lobster::journal
