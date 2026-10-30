@@ -25,7 +25,8 @@ add_executable(
   book/price_level_test.cpp
   engine/matching_engine_test.cpp
   journal/codec_test.cpp
-  journal/journal_test.cpp)
+  journal/journal_test.cpp
+  engine/differential_test.cpp)
 
 target_include_directories(lobster_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lobster_tests PRIVATE lobster::lobster GTest::gtest GTest::gtest_main)
