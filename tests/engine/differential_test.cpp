@@ -122,9 +122,8 @@ class ReferenceModel {
     for (const RestingOrder& o : orders_) {
       if (o.side == s) out.push_back(o);
     }
-    std::stable_sort(out.begin(), out.end(), [&](const auto& a, const auto& b) {
-      return better(a, b);
-    });
+    std::stable_sort(out.begin(), out.end(),
+                     [&](const auto& a, const auto& b) { return better(a, b); });
     return out;
   }
 
@@ -162,8 +161,8 @@ class ReferenceModel {
     return found;
   }
 
-  void aggress(ModelResult& r, OrderId id, AccountId account, Side side, bool market,
-               Price limit, TimeInForce tif, Quantity qty) {
+  void aggress(ModelResult& r, OrderId id, AccountId account, Side side, bool market, Price limit,
+               TimeInForce tif, Quantity qty) {
     while (qty > kZeroQuantity) {
       RestingOrder* b = best(opposite(side));
       if (b == nullptr || (!market && !crosses(side, limit, b->price))) break;
@@ -275,9 +274,12 @@ TEST_P(Differential, EngineMatchesReferenceModel) {
     const ModelResult expected = std::visit(
         [&](const auto& c) {
           using T = std::decay_t<decltype(c)>;
-          if constexpr (std::is_same_v<T, NewOrder>) return model.submit(c);
-          else if constexpr (std::is_same_v<T, CancelOrder>) return model.cancel(c);
-          else return model.replace(c);
+          if constexpr (std::is_same_v<T, NewOrder>)
+            return model.submit(c);
+          else if constexpr (std::is_same_v<T, CancelOrder>)
+            return model.cancel(c);
+          else
+            return model.replace(c);
         },
         cmd);
 
@@ -358,9 +360,12 @@ TEST_P(Differential, ReplayOfRecordedJournalIsBitIdentical) {
     std::visit(
         [&](const auto& c) {
           using T = std::decay_t<decltype(c)>;
-          if constexpr (std::is_same_v<T, NewOrder>) (void)ids.submit(c);
-          else if constexpr (std::is_same_v<T, CancelOrder>) (void)ids.cancel(c);
-          else (void)ids.replace(c);
+          if constexpr (std::is_same_v<T, NewOrder>)
+            (void)ids.submit(c);
+          else if constexpr (std::is_same_v<T, CancelOrder>)
+            (void)ids.cancel(c);
+          else
+            (void)ids.replace(c);
         },
         cmd);
   }

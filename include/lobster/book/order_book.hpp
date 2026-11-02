@@ -13,6 +13,7 @@
 #include <map>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "lobster/book/price_level.hpp"
@@ -85,7 +86,7 @@ class OrderBook {
   /// Visits every resting order on `side` in priority order (best level
   /// first, then FIFO within a level).
   template <typename F>
-  void for_each_order(Side side, F&& visit) const {
+  void for_each_order(Side side, F visit) const {
     visit_side(side, [&](const auto& levels) {
       for (const auto& [price, level] : levels) {
         for (const RestingOrder& order : level.orders()) visit(order);
@@ -118,11 +119,11 @@ class OrderBook {
 
   template <typename F>
   decltype(auto) visit_side(Side side, F&& f) {
-    return side == Side::kBuy ? f(bids_) : f(asks_);
+    return side == Side::kBuy ? std::forward<F>(f)(bids_) : std::forward<F>(f)(asks_);
   }
   template <typename F>
   decltype(auto) visit_side(Side side, F&& f) const {
-    return side == Side::kBuy ? f(bids_) : f(asks_);
+    return side == Side::kBuy ? std::forward<F>(f)(bids_) : std::forward<F>(f)(asks_);
   }
 
   void erase_level_if_empty(const PriceLevel& level);

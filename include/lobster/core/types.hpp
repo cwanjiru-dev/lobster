@@ -139,10 +139,13 @@ enum class TimeInForce : std::uint8_t {
 
 }  // namespace lobster
 
+// Specialising std::hash for a program-defined type is explicitly permitted
+// by [namespace.std]; cert-dcl58-cpp cannot tell the difference.
+// NOLINTBEGIN(cert-dcl58-cpp)
 template <typename Tag, typename Rep, bool Arithmetic>
 struct std::hash<lobster::StrongInt<Tag, Rep, Arithmetic>> {
-  [[nodiscard]] std::size_t operator()(
-      lobster::StrongInt<Tag, Rep, Arithmetic> v) const noexcept {
+  [[nodiscard]] std::size_t operator()(lobster::StrongInt<Tag, Rep, Arithmetic> v) const noexcept {
     return std::hash<Rep>{}(v.value());
   }
 };
+// NOLINTEND(cert-dcl58-cpp)

@@ -41,24 +41,24 @@ Expected<void> OrderBook::add(const RestingOrder& order) {
     return fail(ErrorCode::kDuplicateOrderId, std::to_string(order.id.value()));
   }
 
-  // Reserve the index slot first so that, if the level insert throws, we
-  // can roll back without leaving a dangling queue entry (strong guarantee).
-  auto [slot, inserted] = index_.try_emplace(order.id, Locator{nullptr, {}});
-  LOBSTER_ASSERT(inserted, "index slot unexpectedly occupied");
-  try {
-    visit_side(order.side, [&](auto& levels) {
-      auto [level_it, created] = levels.try_emplace(order.price, order.price);
+  // Strong exception guarantee: each step is undone if a later one throws
+  // (only std::bad_alloc is possible), so a failed add leaves no trace.
+  visit_side(order.side, [&](auto& levels) {
+    auto [level_it, created] = levels.try_emplace(order.price, order.price);
+    PriceLevel& level = level_it->second;
+    try {
+      const auto position = level.push_back(order);
       try {
-        slot->second = Locator{&level_it->second, level_it->second.push_back(order)};
+        index_.emplace(order.id, Locator{&level, position});
       } catch (...) {
-        if (created) levels.erase(level_it);
+        level.erase(position);
         throw;
       }
-    });
-  } catch (...) {
-    index_.erase(slot);
-    throw;
-  }
+    } catch (...) {
+      if (created) levels.erase(level_it);
+      throw;
+    }
+  });
   return {};
 }
 
@@ -94,7 +94,7 @@ RestingOrder OrderBook::fill_best(Side side, Quantity qty) noexcept {
     LOBSTER_ASSERT(!levels.empty(), "fill_best on empty side");
     const auto level_it = levels.begin();
     PriceLevel& level = level_it->second;
-    RestingOrder& front = level.front();
+    const RestingOrder& front = level.front();
     LOBSTER_ASSERT(qty > kZeroQuantity && qty <= front.remaining, "fill quantity out of range");
 
     const auto found = index_.find(front.id);

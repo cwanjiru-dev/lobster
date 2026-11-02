@@ -22,7 +22,9 @@ Expected<void> JournalWriter::flush() {
   return {};
 }
 
-void EventPrinter::on_event(const Event& event) { *out_ << format_event(event) << '\n'; }
+void EventPrinter::on_event(const Event& event) {
+  *out_ << format_event(event) << '\n';
+}
 
 Expected<ReplaySummary> replay(std::istream& in, MatchingEngine& engine) {
   ReplaySummary summary;
@@ -34,12 +36,13 @@ Expected<ReplaySummary> replay(std::istream& in, MatchingEngine& engine) {
       return fail(ErrorCode::kParseError,
                   "line " + std::to_string(summary.lines) + ": " + parsed.error().message);
     }
-    if (!parsed->has_value()) continue;
+    const std::optional<Command>& command = *parsed;
+    if (!command) continue;
     ++summary.commands;
-    if (!engine.execute(**parsed)) ++summary.rejected;
+    if (!engine.execute(*command)) ++summary.rejected;
   }
-  if (in.bad()) return fail(ErrorCode::kIoError, "read error after line " +
-                                                     std::to_string(summary.lines));
+  if (in.bad())
+    return fail(ErrorCode::kIoError, "read error after line " + std::to_string(summary.lines));
   return summary;
 }
 

@@ -16,8 +16,8 @@
 namespace lobster {
 
 enum class CancelReason : std::uint8_t {
-  kUserRequested,     ///< Explicit CancelOrder.
-  kUnfilledImmediate, ///< IOC / market remainder that could not trade.
+  kUserRequested,      ///< Explicit CancelOrder.
+  kUnfilledImmediate,  ///< IOC / market remainder that could not trade.
 };
 
 [[nodiscard]] std::string_view to_string(CancelReason reason) noexcept;

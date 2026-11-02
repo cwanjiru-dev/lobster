@@ -52,9 +52,8 @@ int main() {
     std::cerr << "unexpected reject: " << report.error().describe() << "\n";
     return 1;
   }
-  std::cout << "order " << report->id.value() << ": " << to_string(report->status)
-            << ", filled " << report->filled.value() << ", resting " << report->resting.value()
-            << "\n";
+  std::cout << "order " << report->id.value() << ": " << to_string(report->status) << ", filled "
+            << report->filled.value() << ", resting " << report->resting.value() << "\n";
 
   // Errors are values: a duplicate id is reported, not thrown.
   const auto dup = engine.submit(bid);

@@ -11,8 +11,8 @@ namespace {
 
 RestingOrder make(std::uint64_t id, Side side, std::int64_t price, std::int64_t qty,
                   std::uint32_t account = 1) {
-  return RestingOrder{OrderId{id}, AccountId{account}, side, Price{price}, Quantity{qty},
-                      SequenceNumber{id}};
+  return RestingOrder{OrderId{id},  AccountId{account}, side,
+                      Price{price}, Quantity{qty},      SequenceNumber{id}};
 }
 
 class OrderBookTest : public ::testing::Test {

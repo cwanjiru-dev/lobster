@@ -87,19 +87,19 @@ class MatchingEngine {
 
  private:
   struct Aggressor {
-    OrderId id;
-    AccountId account;
-    Side side;
-    OrderType type;
-    Price limit;
-    TimeInForce time_in_force;
+    OrderId id{};
+    AccountId account{};
+    Side side{Side::kBuy};
+    OrderType type{OrderType::kLimit};
+    Price limit{};
+    TimeInForce time_in_force{TimeInForce::kGoodTillCancel};
   };
 
   [[nodiscard]] Expected<void> validate(const NewOrder& order) const;
   /// Matches, then rests or cancels the remainder. Never fails.
   ExecutionReport execute_aggressor(const Aggressor& aggressor, Quantity quantity);
   Unexpected<Error> reject(OrderId id, Error error);
-  void emit(EventBody body);
+  void emit(const EventBody& body);
 
   EngineConfig config_;
   EventSink* sink_;

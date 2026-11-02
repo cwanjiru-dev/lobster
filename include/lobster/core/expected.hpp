@@ -73,8 +73,7 @@ class [[nodiscard]] Expected {
       : storage_(std::in_place_index<0>) {}
 
   template <typename U = T>
-    requires(std::constructible_from<T, U &&> &&
-             !std::same_as<std::remove_cvref_t<U>, Expected> &&
+    requires(std::constructible_from<T, U &&> && !std::same_as<std::remove_cvref_t<U>, Expected> &&
              !detail::kIsUnexpected<std::remove_cvref_t<U>> &&
              !std::same_as<std::remove_cvref_t<U>, std::in_place_t>)
   constexpr explicit(!std::is_convertible_v<U&&, T>) Expected(U&& value)
@@ -91,7 +90,7 @@ class [[nodiscard]] Expected {
       : storage_(std::in_place_index<1>, std::move(unexpected).error()) {}
 
   template <typename... Args>
-  constexpr explicit Expected(std::in_place_t, Args&&... args)
+  constexpr explicit Expected(std::in_place_t /*tag*/, Args&&... args)
       : storage_(std::in_place_index<0>, std::forward<Args>(args)...) {}
 
   [[nodiscard]] constexpr bool has_value() const noexcept { return storage_.index() == 0; }
@@ -200,11 +199,11 @@ class [[nodiscard]] Expected<void, E> {
 
   [[nodiscard]] constexpr const E& error() const& noexcept {
     LOBSTER_ASSERT(!has_value(), "Expected::error() called on a value");
-    return *error_;
+    return *error_;  // NOLINT(bugprone-unchecked-optional-access): asserted above
   }
   [[nodiscard]] constexpr E&& error() && noexcept {
     LOBSTER_ASSERT(!has_value(), "Expected::error() called on a value");
-    return std::move(*error_);
+    return std::move(*error_);  // NOLINT(bugprone-unchecked-optional-access): asserted above
   }
 
   /// f: () -> Expected<U, E>

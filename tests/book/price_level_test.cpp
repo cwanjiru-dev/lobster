@@ -8,8 +8,8 @@ namespace lobster {
 namespace {
 
 RestingOrder order(std::uint64_t id, std::int64_t qty) {
-  return RestingOrder{OrderId{id}, AccountId{1}, Side::kBuy, Price{100}, Quantity{qty},
-                      SequenceNumber{id}};
+  return RestingOrder{OrderId{id}, AccountId{1},  Side::kBuy,
+                      Price{100},  Quantity{qty}, SequenceNumber{id}};
 }
 
 TEST(PriceLevel, StartsEmpty) {

@@ -18,10 +18,9 @@ namespace lobster::detail {
 
 }  // namespace lobster::detail
 
-#define LOBSTER_ASSERT(expr, msg)                                              \
-  do {                                                                         \
-    if (!(expr)) [[unlikely]] {                                                \
-      ::lobster::detail::assertion_failed(#expr, (msg),                        \
-                                          std::source_location::current());    \
-    }                                                                          \
+#define LOBSTER_ASSERT(expr, msg)                                                         \
+  do {                                                                                    \
+    if (!(expr)) [[unlikely]] {                                                           \
+      ::lobster::detail::assertion_failed(#expr, (msg), std::source_location::current()); \
+    }                                                                                     \
   } while (false)

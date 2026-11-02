@@ -6,7 +6,6 @@
 // usage. Engine rejections are normal and do not affect the exit status.
 
 #include <charconv>
-#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
@@ -84,22 +83,21 @@ void print_book(const lobster::OrderBook& book, std::size_t depth) {
   const auto bids = book.depth(Side::kBuy, depth);
   const auto asks = book.depth(Side::kSell, depth);
   std::cout << "\n" << std::setw(24) << "BIDS" << " | " << "ASKS\n";
-  std::cout << std::setw(8) << "orders" << std::setw(8) << "qty" << std::setw(8) << "price"
-            << " | " << std::left << std::setw(8) << "price" << std::setw(8) << "qty"
-            << std::setw(8) << "orders" << std::right << "\n";
+  std::cout << std::setw(8) << "orders" << std::setw(8) << "qty" << std::setw(8) << "price" << " | "
+            << std::left << std::setw(8) << "price" << std::setw(8) << "qty" << std::setw(8)
+            << "orders" << std::right << "\n";
   const std::size_t rows = std::max(bids.size(), asks.size());
   for (std::size_t i = 0; i < rows; ++i) {
     if (i < bids.size()) {
-      std::cout << std::setw(8) << bids[i].order_count << std::setw(8)
-                << bids[i].quantity.value() << std::setw(8) << bids[i].price.value();
+      std::cout << std::setw(8) << bids[i].order_count << std::setw(8) << bids[i].quantity.value()
+                << std::setw(8) << bids[i].price.value();
     } else {
       std::cout << std::setw(24) << "";
     }
     std::cout << " | ";
     if (i < asks.size()) {
       std::cout << std::left << std::setw(8) << asks[i].price.value() << std::setw(8)
-                << asks[i].quantity.value() << std::setw(8) << asks[i].order_count
-                << std::right;
+                << asks[i].quantity.value() << std::setw(8) << asks[i].order_count << std::right;
     }
     std::cout << "\n";
   }
@@ -109,8 +107,8 @@ void print_book(const lobster::OrderBook& book, std::size_t depth) {
 
 int main(int argc, char** argv) {
   Options opts;
-  if (const auto exit_code = parse_args(std::span<char*>{argv, static_cast<std::size_t>(argc)},
-                                        opts)) {
+  if (const auto exit_code =
+          parse_args(std::span<char*>{argv, static_cast<std::size_t>(argc)}, opts)) {
     return *exit_code;
   }
 
@@ -137,13 +135,10 @@ int main(int argc, char** argv) {
   print_book(engine.book(), opts.depth);
 
   const auto& stats = engine.stats();
-  char hash[17];
-  std::snprintf(hash, sizeof hash, "%016llx",
-                static_cast<unsigned long long>(engine.book().state_hash()));
   std::cout << "\ncommands=" << summary->commands << " rejected=" << summary->rejected
             << " trades=" << stats.trades << " volume=" << stats.volume.value()
             << " resting=" << engine.book().order_count()
-            << " last_seq=" << engine.last_sequence().value() << "\nstate_hash=" << hash
-            << "\n";
+            << " last_seq=" << engine.last_sequence().value() << "\nstate_hash=" << std::hex
+            << std::setw(16) << std::setfill('0') << engine.book().state_hash() << std::dec << "\n";
   return kExitOk;
 }

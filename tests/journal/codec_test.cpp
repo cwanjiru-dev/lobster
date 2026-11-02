@@ -63,24 +63,24 @@ TEST(Codec, SkipsBlankAndCommentLines) {
 
 TEST(Codec, RejectsMalformedInput) {
   const std::vector<std::string_view> bad = {
-      "HELLO 1",                                  // unknown verb
-      "new 1 1 BUY LIMIT 100 5 GTC",              // verbs are case-sensitive
-      "CANCEL",                                   // missing id
-      "CANCEL 1 2",                               // trailing token
-      "CANCEL -1",                                // unsigned id
-      "CANCEL 1x",                                // garbage suffix
-      "CANCEL 18446744073709551616",              // id overflow (2^64)
-      "NEW 1 1 BUY LIMIT 100 5",                  // missing tif
-      "NEW 1 1 HOLD LIMIT 100 5 GTC",             // bad side
-      "NEW 1 1 BUY STOP 100 5 GTC",               // bad type
-      "NEW 1 1 BUY LIMIT 100 5 DAY",              // bad tif
-      "NEW 1 1 BUY LIMIT 100 5 GTC ICEBERG",      // bad flag
-      "NEW 1 4294967296 BUY LIMIT 100 5 GTC",     // account overflow (2^32)
+      "HELLO 1",                                      // unknown verb
+      "new 1 1 BUY LIMIT 100 5 GTC",                  // verbs are case-sensitive
+      "CANCEL",                                       // missing id
+      "CANCEL 1 2",                                   // trailing token
+      "CANCEL -1",                                    // unsigned id
+      "CANCEL 1x",                                    // garbage suffix
+      "CANCEL 18446744073709551616",                  // id overflow (2^64)
+      "NEW 1 1 BUY LIMIT 100 5",                      // missing tif
+      "NEW 1 1 HOLD LIMIT 100 5 GTC",                 // bad side
+      "NEW 1 1 BUY STOP 100 5 GTC",                   // bad type
+      "NEW 1 1 BUY LIMIT 100 5 DAY",                  // bad tif
+      "NEW 1 1 BUY LIMIT 100 5 GTC ICEBERG",          // bad flag
+      "NEW 1 4294967296 BUY LIMIT 100 5 GTC",         // account overflow (2^32)
       "NEW 1 1 BUY LIMIT 9223372036854775808 5 GTC",  // price overflow
-      "NEW 1 1 BUY LIMIT 1.5 5 GTC",              // fractional price
-      "NEW 1 1 BUY MARKET 100 5 IOC",             // market with price
-      "REPLACE 1 100",                            // missing qty
-      "A B C D E F G H I J K",                    // too many tokens
+      "NEW 1 1 BUY LIMIT 1.5 5 GTC",                  // fractional price
+      "NEW 1 1 BUY MARKET 100 5 IOC",                 // market with price
+      "REPLACE 1 100",                                // missing qty
+      "A B C D E F G H I J K",                        // too many tokens
   };
   for (const auto line : bad) EXPECT_EQ(parse_err(line), ErrorCode::kParseError) << line;
 }

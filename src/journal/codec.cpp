@@ -117,7 +117,7 @@ Expected<std::optional<Command>> parse_new(const Tokens& t) {
   o.price = r.take(parse_number<Price>(t[5], "price"));
   o.quantity = r.take(parse_number<Quantity>(t[6], "quantity"));
   o.time_in_force = r.take(parse_tif(t[7]));
-  if (r.error()) return Unexpected<Error>{*r.error()};
+  if (const auto& error = r.error()) return Unexpected<Error>{*error};
   if (t.size() == 9) {
     if (t[8] != "POST_ONLY") return parse_error("unexpected token: '" + std::string{t[8]} + "'");
     o.post_only = true;
@@ -133,7 +133,7 @@ Expected<std::optional<Command>> parse_cancel(const Tokens& t) {
   FieldReader r;
   CancelOrder c;
   c.id = r.take(parse_number<OrderId>(t[1], "order id"));
-  if (r.error()) return Unexpected<Error>{*r.error()};
+  if (const auto& error = r.error()) return Unexpected<Error>{*error};
   return std::optional<Command>{c};
 }
 
@@ -144,11 +144,13 @@ Expected<std::optional<Command>> parse_replace(const Tokens& t) {
   c.id = r.take(parse_number<OrderId>(t[1], "order id"));
   c.price = r.take(parse_number<Price>(t[2], "price"));
   c.quantity = r.take(parse_number<Quantity>(t[3], "quantity"));
-  if (r.error()) return Unexpected<Error>{*r.error()};
+  if (const auto& error = r.error()) return Unexpected<Error>{*error};
   return std::optional<Command>{c};
 }
 
-void append(std::string& out, std::string_view s) { out.append(s); }
+void append(std::string& out, std::string_view s) {
+  out.append(s);
+}
 
 template <typename Strong>
 void append_number(std::string& out, Strong value) {
@@ -181,7 +183,7 @@ std::string join(const Parts&... parts) {
 Expected<std::optional<Command>> parse_command(std::string_view line) {
   // Comments are free text: detect them before tokenizing so that their
   // length is unconstrained.
-  const auto first = std::find_if_not(line.begin(), line.end(), is_space);
+  const auto* const first = std::find_if_not(line.begin(), line.end(), is_space);
   if (first == line.end() || *first == '#') return std::optional<Command>{};
 
   const Tokens t{line};
@@ -201,8 +203,7 @@ std::string format_command(const Command& command) {
         if constexpr (std::is_same_v<T, NewOrder>) {
           const Price price = c.type == OrderType::kMarket ? Price{0} : c.price;
           std::string line = join(std::string_view{"NEW"}, c.id, c.account, to_string(c.side),
-                                  to_string(c.type), price, c.quantity,
-                                  to_string(c.time_in_force));
+                                  to_string(c.type), price, c.quantity, to_string(c.time_in_force));
           if (c.post_only) line += " POST_ONLY";
           return line;
         } else if constexpr (std::is_same_v<T, CancelOrder>) {

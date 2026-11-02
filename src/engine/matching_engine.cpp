@@ -93,10 +93,10 @@ Expected<ExecutionReport> MatchingEngine::replace(const ReplaceOrder& replace) {
   auto removed = book_.remove(replace.id);
   LOBSTER_ASSERT(removed.has_value(), "order vanished during replace");
   emit(OrderReplaced{replace.id, replace.price, replace.quantity, /*priority_retained=*/false});
-  return execute_aggressor(Aggressor{removed->id, removed->account, removed->side,
-                                     OrderType::kLimit, replace.price,
-                                     TimeInForce::kGoodTillCancel},
-                           replace.quantity);
+  return execute_aggressor(
+      Aggressor{removed->id, removed->account, removed->side, OrderType::kLimit, replace.price,
+                TimeInForce::kGoodTillCancel},
+      replace.quantity);
 }
 
 Expected<void> MatchingEngine::execute(const Command& command) {
@@ -119,8 +119,8 @@ Expected<void> MatchingEngine::validate(const NewOrder& order) const {
   if (order.type == OrderType::kLimit && !is_valid_price(order.price)) {
     return fail(ErrorCode::kInvalidPrice);
   }
-  if (order.post_only && (order.type == OrderType::kMarket ||
-                          order.time_in_force != TimeInForce::kGoodTillCancel)) {
+  if (order.post_only &&
+      (order.type == OrderType::kMarket || order.time_in_force != TimeInForce::kGoodTillCancel)) {
     return fail(ErrorCode::kInvalidOrder, "post-only orders must be GTC limit orders");
   }
   if (book_.contains(order.id)) {
@@ -170,10 +170,9 @@ ExecutionReport MatchingEngine::execute_aggressor(const Aggressor& aggressor, Qu
                                             aggressor.limit, remaining, priority});
   LOBSTER_ASSERT(added.has_value(), "validated order failed to rest");
   emit(OrderRested{aggressor.id, aggressor.side, aggressor.limit, remaining});
-  return ExecutionReport{aggressor.id,
-                         filled == kZeroQuantity ? OrderStatus::kResting
-                                                 : OrderStatus::kPartiallyFilled,
-                         filled, remaining};
+  return ExecutionReport{
+      aggressor.id, filled == kZeroQuantity ? OrderStatus::kResting : OrderStatus::kPartiallyFilled,
+      filled, remaining};
 }
 
 Unexpected<Error> MatchingEngine::reject(OrderId id, Error error) {
@@ -182,9 +181,9 @@ Unexpected<Error> MatchingEngine::reject(OrderId id, Error error) {
   return Unexpected<Error>{std::move(error)};
 }
 
-void MatchingEngine::emit(EventBody body) {
+void MatchingEngine::emit(const EventBody& body) {
   sequence_ = SequenceNumber{sequence_.value() + 1};
-  if (sink_ != nullptr) sink_->on_event(Event{sequence_, std::move(body)});
+  if (sink_ != nullptr) sink_->on_event(Event{sequence_, body});
 }
 
 }  // namespace lobster

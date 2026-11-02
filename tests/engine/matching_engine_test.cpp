@@ -63,8 +63,8 @@ class EngineTest : public ::testing::Test {
 
 TEST_F(EngineTest, NonCrossingLimitRests) {
   const auto report = ok(limit(1, Side::kBuy, 100, 10));
-  EXPECT_EQ(report, (ExecutionReport{OrderId{1}, OrderStatus::kResting, kZeroQuantity,
-                                     Quantity{10}}));
+  EXPECT_EQ(report,
+            (ExecutionReport{OrderId{1}, OrderStatus::kResting, kZeroQuantity, Quantity{10}}));
   ASSERT_EQ(sink.events().size(), 2U);
   EXPECT_TRUE(std::holds_alternative<OrderAccepted>(sink.events()[0].body));
   EXPECT_EQ(std::get<OrderRested>(sink.events()[1].body),
@@ -126,8 +126,8 @@ TEST_F(EngineTest, SweepsLevelsAndRestsRemainderAtLimit) {
 TEST_F(EngineTest, IocPartialFillCancelsRemainder) {
   rest(1, Side::kSell, 100, 4);
   const auto report = ok(limit(2, Side::kBuy, 100, 10, TimeInForce::kImmediateOrCancel));
-  EXPECT_EQ(report, (ExecutionReport{OrderId{2}, OrderStatus::kCancelled, Quantity{4},
-                                     kZeroQuantity}));
+  EXPECT_EQ(report,
+            (ExecutionReport{OrderId{2}, OrderStatus::kCancelled, Quantity{4}, kZeroQuantity}));
   const auto cancels = sink.of_type<OrderCancelled>();
   ASSERT_EQ(cancels.size(), 1U);
   EXPECT_EQ(cancels[0],
@@ -203,8 +203,7 @@ TEST_F(EngineTest, MarketFillOrKill) {
   rest(1, Side::kBuy, 100, 3);
   EXPECT_EQ(engine.submit(market(2, Side::kSell, 5, TimeInForce::kFillOrKill)).error().code,
             ErrorCode::kInsufficientLiquidity);
-  EXPECT_EQ(ok(market(3, Side::kSell, 3, TimeInForce::kFillOrKill)).status,
-            OrderStatus::kFilled);
+  EXPECT_EQ(ok(market(3, Side::kSell, 3, TimeInForce::kFillOrKill)).status, OrderStatus::kFilled);
 }
 
 // --------------------------------------------------------------- post-only
@@ -239,8 +238,7 @@ TEST_F(EngineTest, PostOnlyMustBeGtcLimit) {
 // -------------------------------------------------------------- validation
 
 TEST_F(EngineTest, RejectsInvalidInput) {
-  EXPECT_EQ(engine.submit(limit(1, Side::kBuy, 100, 0)).error().code,
-            ErrorCode::kInvalidQuantity);
+  EXPECT_EQ(engine.submit(limit(1, Side::kBuy, 100, 0)).error().code, ErrorCode::kInvalidQuantity);
   EXPECT_EQ(engine.submit(limit(2, Side::kBuy, 0, 10)).error().code, ErrorCode::kInvalidPrice);
   EXPECT_EQ(engine.submit(limit(3, Side::kBuy, kMaxPrice.value() + 1, 10)).error().code,
             ErrorCode::kInvalidPrice);
@@ -253,8 +251,7 @@ TEST_F(EngineTest, RejectsInvalidInput) {
 
 TEST_F(EngineTest, RejectsDuplicateLiveIdButAllowsReuseAfterDone) {
   rest(1, Side::kBuy, 100, 5);
-  EXPECT_EQ(engine.submit(limit(1, Side::kBuy, 99, 5)).error().code,
-            ErrorCode::kDuplicateOrderId);
+  EXPECT_EQ(engine.submit(limit(1, Side::kBuy, 99, 5)).error().code, ErrorCode::kDuplicateOrderId);
   ASSERT_TRUE(engine.cancel(CancelOrder{OrderId{1}}));
   rest(1, Side::kBuy, 99, 5);  // documented: only live ids are checked
 }

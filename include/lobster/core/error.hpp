@@ -20,9 +20,9 @@ enum class ErrorCode : std::uint8_t {
   kDuplicateOrderId,
   kUnknownOrderId,
   // Business rejections
-  kWouldCross,          ///< Post-only order would have taken liquidity.
+  kWouldCross,             ///< Post-only order would have taken liquidity.
   kInsufficientLiquidity,  ///< Fill-or-kill could not be fully satisfied.
-  kNoLiquidity,         ///< Market order arrived at an empty opposite side.
+  kNoLiquidity,            ///< Market order arrived at an empty opposite side.
   // I/O and decoding
   kParseError,
   kIoError,

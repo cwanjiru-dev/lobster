@@ -15,7 +15,11 @@ void PrintTo(StrongInt<Tag, Rep, Arithmetic> value, std::ostream* os) {
   *os << value.value();
 }
 
-inline void PrintTo(ErrorCode code, std::ostream* os) { *os << to_string(code); }
-inline void PrintTo(Side side, std::ostream* os) { *os << to_string(side); }
+inline void PrintTo(ErrorCode code, std::ostream* os) {
+  *os << to_string(code);
+}
+inline void PrintTo(Side side, std::ostream* os) {
+  *os << to_string(side);
+}
 
 }  // namespace lobster
