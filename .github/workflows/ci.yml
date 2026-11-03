@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_GENERATOR: Ninja
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.compiler.name }} / ${{ matrix.build_type }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+          - { name: gcc-13, cxx: g++-13 }
+          - { name: gcc-14, cxx: g++-14 }
+          - { name: clang-18, cxx: clang++-18 }
+        build_type: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
+          -DLOBSTER_WARNINGS_AS_ERRORS=ON
+          -DLOBSTER_FETCH_GTEST=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 4 --no-tests=error
+
+  sanitizers:
+    name: ASan + UBSan (${{ matrix.compiler.name }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+          - { name: gcc-13, cxx: g++-13 }
+          - { name: clang-18, cxx: clang++-18 }
+    env:
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      # GoogleTest is fetched so it is built with the same instrumentation.
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
+          -DLOBSTER_WARNINGS_AS_ERRORS=ON
+          -DLOBSTER_ENABLE_SANITIZERS=ON
+          -DLOBSTER_FETCH_GTEST=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 4 --no-tests=error
+
+  static-analysis:
+    name: clang-format + clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          ninja-build clang-18 clang-format-18 clang-tidy-18
+
+      - name: clang-format
+        run: git ls-files '*.cpp' '*.hpp' | xargs clang-format-18 --dry-run --Werror
+
+      - name: Configure (compile database)
+        run: >
+          cmake -S . -B build
+          -DCMAKE_CXX_COMPILER=clang++-18
+          -DCMAKE_BUILD_TYPE=Debug
+          -DLOBSTER_FETCH_GTEST=ON
+
+      - name: clang-tidy
+        run: run-clang-tidy-18 -p build -quiet "$PWD/(src|tools|examples)/"
+
+  package:
+    name: Install + find_package consumer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Build and install library
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DLOBSTER_BUILD_TESTS=OFF -DLOBSTER_BUILD_TOOLS=OFF
+          cmake --build build --parallel
+          cmake --install build --prefix "$RUNNER_TEMP/prefix"
+
+      - name: Build and run consumer
+        run: |
+          cmake -S tests/package -B build-consumer -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
+          cmake --build build-consumer
+          ctest --test-dir build-consumer --output-on-failure
