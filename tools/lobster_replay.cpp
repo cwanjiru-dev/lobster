@@ -1,6 +1,6 @@
 // lobster-replay: replay a command journal and report the resulting book.
 //
-//   lobster-replay [--quiet] [--depth N] <journal | ->
+//   lobster-replay [--quiet] [--depth N] [--stp MODE] <journal | ->
 //
 // Exit status: 0 on success, 1 on malformed input or I/O failure, 2 on bad
 // usage. Engine rejections are normal and do not affect the exit status.
@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,18 +27,31 @@ constexpr int kExitUsage = 2;
 struct Options {
   bool quiet = false;
   std::size_t depth = 5;
+  lobster::SelfTradePrevention stp = lobster::SelfTradePrevention::kNone;
   std::string path;
 };
 
 void print_usage(std::ostream& out) {
-  out << "usage: lobster-replay [--quiet] [--depth N] <journal | ->\n"
+  out << "usage: lobster-replay [--quiet] [--depth N] [--stp MODE] <journal | ->\n"
          "\n"
          "Replays a lobster command journal through a fresh matching engine,\n"
          "printing every event, then the final book, statistics and state hash.\n"
          "\n"
          "  -q, --quiet     do not print individual events\n"
          "  -d, --depth N   number of price levels to show per side (default 5)\n"
+         "  -s, --stp MODE  self-trade prevention: none (default), cancel-resting,\n"
+         "                  cancel-aggressor, cancel-both\n"
          "  -h, --help      show this help\n";
+}
+
+std::optional<lobster::SelfTradePrevention> parse_stp(std::string_view text) {
+  using lobster::SelfTradePrevention;
+  for (const auto mode :
+       {SelfTradePrevention::kNone, SelfTradePrevention::kCancelResting,
+        SelfTradePrevention::kCancelAggressor, SelfTradePrevention::kCancelBoth}) {
+    if (text == lobster::to_string(mode)) return mode;
+  }
+  return std::nullopt;
 }
 
 bool parse_size(std::string_view text, std::size_t& out) {
@@ -60,6 +74,15 @@ std::optional<int> parse_args(std::span<char*> args, Options& opts) {
         std::cerr << "lobster-replay: --depth requires a non-negative integer\n";
         return kExitUsage;
       }
+      ++i;
+    } else if (arg == "-s" || arg == "--stp") {
+      const auto mode = i + 1 < args.size() ? parse_stp(args[i + 1]) : std::nullopt;
+      if (!mode) {
+        std::cerr << "lobster-replay: --stp requires one of none, cancel-resting, "
+                     "cancel-aggressor, cancel-both\n";
+        return kExitUsage;
+      }
+      opts.stp = *mode;
       ++i;
     } else if (arg.starts_with('-') && arg != "-") {
       std::cerr << "lobster-replay: unknown option '" << arg << "'\n";
@@ -124,7 +147,7 @@ int main(int argc, char** argv) {
   }
 
   lobster::journal::EventPrinter printer{std::cout};
-  lobster::MatchingEngine engine{lobster::EngineConfig{}, opts.quiet ? nullptr : &printer};
+  lobster::MatchingEngine engine{lobster::EngineConfig{opts.stp}, opts.quiet ? nullptr : &printer};
 
   const auto summary = lobster::journal::replay(*in, engine);
   if (!summary) {

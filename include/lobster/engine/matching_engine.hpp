@@ -45,7 +45,20 @@ struct EngineStats {
   friend bool operator==(const EngineStats&, const EngineStats&) = default;
 };
 
+/// What to do when an aggressor would trade against a resting order from the
+/// same account. Prevention is evaluated per resting order, in priority order.
+enum class SelfTradePrevention : std::uint8_t {
+  kNone,             ///< Allow self-trades.
+  kCancelResting,    ///< Cancel the resting order and keep matching.
+  kCancelAggressor,  ///< Cancel the aggressor's remainder; resting order untouched.
+  kCancelBoth,       ///< Cancel the resting order and the aggressor's remainder.
+};
+
+[[nodiscard]] std::string_view to_string(SelfTradePrevention mode) noexcept;
+
 struct EngineConfig {
+  SelfTradePrevention self_trade_prevention{SelfTradePrevention::kNone};
+
   friend bool operator==(const EngineConfig&, const EngineConfig&) = default;
 };
 

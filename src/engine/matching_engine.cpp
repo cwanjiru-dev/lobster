@@ -13,6 +13,22 @@ std::string_view to_string(CancelReason reason) noexcept {
       return "USER";
     case CancelReason::kUnfilledImmediate:
       return "UNFILLED";
+    case CancelReason::kSelfTrade:
+      return "SELF_TRADE";
+  }
+  return "?";
+}
+
+std::string_view to_string(SelfTradePrevention mode) noexcept {
+  switch (mode) {
+    case SelfTradePrevention::kNone:
+      return "none";
+    case SelfTradePrevention::kCancelResting:
+      return "cancel-resting";
+    case SelfTradePrevention::kCancelAggressor:
+      return "cancel-aggressor";
+    case SelfTradePrevention::kCancelBoth:
+      return "cancel-both";
   }
   return "?";
 }
@@ -131,7 +147,9 @@ Expected<void> MatchingEngine::validate(const NewOrder& order) const {
 
 ExecutionReport MatchingEngine::execute_aggressor(const Aggressor& aggressor, Quantity quantity) {
   const Side resting_side = opposite(aggressor.side);
+  const SelfTradePrevention stp = config_.self_trade_prevention;
   Quantity remaining = quantity;
+  bool aggressor_killed = false;
 
   while (remaining > kZeroQuantity) {
     const RestingOrder* best = book_.best(resting_side);
@@ -139,6 +157,19 @@ ExecutionReport MatchingEngine::execute_aggressor(const Aggressor& aggressor, Qu
     if (aggressor.type == OrderType::kLimit &&
         !crosses(aggressor.side, aggressor.limit, best->price)) {
       break;
+    }
+
+    if (stp != SelfTradePrevention::kNone && best->account == aggressor.account) {
+      if (stp == SelfTradePrevention::kCancelResting || stp == SelfTradePrevention::kCancelBoth) {
+        auto removed = book_.remove(best->id);  // invalidates `best`
+        LOBSTER_ASSERT(removed.has_value(), "best order missing during STP");
+        emit(OrderCancelled{removed->id, removed->remaining, CancelReason::kSelfTrade});
+      }
+      if (stp == SelfTradePrevention::kCancelAggressor || stp == SelfTradePrevention::kCancelBoth) {
+        aggressor_killed = true;
+        break;
+      }
+      continue;
     }
 
     const Quantity fill = std::min(remaining, best->remaining);
@@ -157,10 +188,12 @@ ExecutionReport MatchingEngine::execute_aggressor(const Aggressor& aggressor, Qu
     return ExecutionReport{aggressor.id, OrderStatus::kFilled, filled, kZeroQuantity};
   }
 
-  const bool rests = aggressor.type == OrderType::kLimit &&
+  const bool rests = !aggressor_killed && aggressor.type == OrderType::kLimit &&
                      aggressor.time_in_force == TimeInForce::kGoodTillCancel;
   if (!rests) {
-    emit(OrderCancelled{aggressor.id, remaining, CancelReason::kUnfilledImmediate});
+    emit(OrderCancelled{
+        aggressor.id, remaining,
+        aggressor_killed ? CancelReason::kSelfTrade : CancelReason::kUnfilledImmediate});
     return ExecutionReport{aggressor.id, OrderStatus::kCancelled, filled, kZeroQuantity};
   }
 

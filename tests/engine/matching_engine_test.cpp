@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "support/printers.hpp"
@@ -342,6 +344,106 @@ TEST_F(EngineTest, StatsTrackTradesAndVolume) {
   ok(limit(3, Side::kBuy, 101, 8));
   EXPECT_EQ(engine.stats().trades, 2U);
   EXPECT_EQ(engine.stats().volume, Quantity{8});
+}
+
+// --------------------------------------------------- self-trade prevention
+
+class SelfTradeTest : public ::testing::Test {
+ protected:
+  void make_engine(SelfTradePrevention mode) {
+    engine = std::make_unique<MatchingEngine>(EngineConfig{mode}, &sink);
+  }
+  ExecutionReport submit(const NewOrder& o) {
+    auto r = engine->submit(o);
+    EXPECT_TRUE(r.has_value()) << (r ? "" : r.error().describe());
+    return r ? *r : ExecutionReport{};
+  }
+  void TearDown() override {
+    if (engine) {
+      EXPECT_TRUE(engine->book().validate());
+    }
+  }
+
+  static constexpr std::uint32_t kMe = 7;
+  static constexpr std::uint32_t kOther = 8;
+  RecordingSink sink;
+  std::unique_ptr<MatchingEngine> engine;
+};
+
+TEST_F(SelfTradeTest, DisabledAllowsSelfTrade) {
+  make_engine(SelfTradePrevention::kNone);
+  submit(limit(1, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kMe));
+  EXPECT_EQ(submit(limit(2, Side::kBuy, 100, 5, TimeInForce::kGoodTillCancel, kMe)).status,
+            OrderStatus::kFilled);
+  EXPECT_EQ(sink.of_type<Trade>().size(), 1U);
+}
+
+TEST_F(SelfTradeTest, CancelRestingSkipsOwnOrdersAndKeepsMatching) {
+  make_engine(SelfTradePrevention::kCancelResting);
+  submit(limit(1, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kMe));
+  submit(limit(2, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kOther));
+  const auto report = submit(limit(3, Side::kBuy, 100, 8, TimeInForce::kGoodTillCancel, kMe));
+
+  EXPECT_EQ(report.status, OrderStatus::kPartiallyFilled);
+  EXPECT_EQ(report.filled, Quantity{5});
+  EXPECT_EQ(report.resting, Quantity{3});
+  const auto cancels = sink.of_type<OrderCancelled>();
+  ASSERT_EQ(cancels.size(), 1U);
+  EXPECT_EQ(cancels[0], (OrderCancelled{OrderId{1}, Quantity{5}, CancelReason::kSelfTrade}));
+  ASSERT_EQ(sink.of_type<Trade>().size(), 1U);
+  EXPECT_EQ(sink.of_type<Trade>()[0].resting, OrderId{2});
+  EXPECT_FALSE(engine->book().contains(OrderId{1}));
+}
+
+TEST_F(SelfTradeTest, CancelAggressorKeepsEarlierFillsAndRestingOrder) {
+  make_engine(SelfTradePrevention::kCancelAggressor);
+  submit(limit(1, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kOther));
+  submit(limit(2, Side::kSell, 101, 5, TimeInForce::kGoodTillCancel, kMe));
+  const auto report = submit(limit(3, Side::kBuy, 101, 8, TimeInForce::kGoodTillCancel, kMe));
+
+  EXPECT_EQ(report,
+            (ExecutionReport{OrderId{3}, OrderStatus::kCancelled, Quantity{5}, kZeroQuantity}));
+  EXPECT_EQ(sink.of_type<OrderCancelled>().back(),
+            (OrderCancelled{OrderId{3}, Quantity{3}, CancelReason::kSelfTrade}));
+  EXPECT_TRUE(engine->book().contains(OrderId{2}));
+  EXPECT_FALSE(engine->book().contains(OrderId{3})) << "a killed GTC remainder must not rest";
+}
+
+TEST_F(SelfTradeTest, CancelBothRemovesBoth) {
+  make_engine(SelfTradePrevention::kCancelBoth);
+  submit(limit(1, Side::kBuy, 100, 5, TimeInForce::kGoodTillCancel, kMe));
+  const auto report = submit(limit(2, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kMe));
+  EXPECT_EQ(report.status, OrderStatus::kCancelled);
+  EXPECT_TRUE(engine->book().empty());
+  const auto cancels = sink.of_type<OrderCancelled>();
+  ASSERT_EQ(cancels.size(), 2U);
+  EXPECT_EQ(cancels[0].id, OrderId{1});
+  EXPECT_EQ(cancels[1].id, OrderId{2});
+  EXPECT_TRUE(sink.of_type<Trade>().empty());
+}
+
+TEST_F(SelfTradeTest, OtherAccountsUnaffected) {
+  for (const auto mode :
+       {SelfTradePrevention::kCancelResting, SelfTradePrevention::kCancelAggressor,
+        SelfTradePrevention::kCancelBoth}) {
+    SCOPED_TRACE(std::string{to_string(mode)});
+    sink.clear();
+    make_engine(mode);
+    submit(limit(1, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kOther));
+    EXPECT_EQ(submit(limit(2, Side::kBuy, 100, 5, TimeInForce::kGoodTillCancel, kMe)).status,
+              OrderStatus::kFilled);
+  }
+}
+
+TEST_F(SelfTradeTest, ReplaceThatCrossesOwnOrderIsPrevented) {
+  make_engine(SelfTradePrevention::kCancelAggressor);
+  submit(limit(1, Side::kSell, 101, 5, TimeInForce::kGoodTillCancel, kMe));
+  submit(limit(2, Side::kBuy, 100, 5, TimeInForce::kGoodTillCancel, kMe));
+  const auto r = engine->replace(ReplaceOrder{OrderId{2}, Price{101}, Quantity{5}});
+  ASSERT_TRUE(r);
+  EXPECT_EQ(r->status, OrderStatus::kCancelled);
+  EXPECT_FALSE(engine->book().contains(OrderId{2}));
+  EXPECT_TRUE(engine->book().contains(OrderId{1}));
 }
 
 TEST(Engine, WorksWithoutSink) {

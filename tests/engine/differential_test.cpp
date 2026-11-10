@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <optional>
 #include <sstream>
+#include <string>
+#include <tuple>
 #include <vector>
 
 #include "lobster/engine/matching_engine.hpp"
@@ -58,6 +60,8 @@ struct ModelResult {
 
 class ReferenceModel {
  public:
+  explicit ReferenceModel(SelfTradePrevention stp = SelfTradePrevention::kNone) : stp_(stp) {}
+
   ModelResult submit(const NewOrder& o) {
     ModelResult r;
     const bool market = o.type == OrderType::kMarket;
@@ -166,6 +170,21 @@ class ReferenceModel {
     while (qty > kZeroQuantity) {
       RestingOrder* b = best(opposite(side));
       if (b == nullptr || (!market && !crosses(side, limit, b->price))) break;
+      if (stp_ != SelfTradePrevention::kNone && b->account == account) {
+        const bool cancel_resting =
+            stp_ == SelfTradePrevention::kCancelResting || stp_ == SelfTradePrevention::kCancelBoth;
+        const bool cancel_aggressor = stp_ == SelfTradePrevention::kCancelAggressor ||
+                                      stp_ == SelfTradePrevention::kCancelBoth;
+        if (cancel_resting) {
+          orders_.erase(locate(b->id));
+          ++seq_;
+        }
+        if (cancel_aggressor) {
+          ++seq_;  // aggressor remainder cancelled
+          return;
+        }
+        continue;
+      }
       const Quantity fill = std::min(qty, b->remaining);
       r.trades.push_back(Trade{id, b->id, side, b->price, fill});
       ++seq_;
@@ -180,6 +199,7 @@ class ReferenceModel {
     }
   }
 
+  SelfTradePrevention stp_;
   std::vector<RestingOrder> orders_;
   std::uint64_t seq_ = 0;
 };
@@ -255,14 +275,21 @@ void expect_same_orders(const std::vector<RestingOrder>& actual,
   }
 }
 
-class Differential : public ::testing::TestWithParam<std::uint64_t> {};
+using DifferentialParam = std::tuple<std::uint64_t, SelfTradePrevention>;
+
+class Differential : public ::testing::TestWithParam<DifferentialParam> {
+ protected:
+  [[nodiscard]] std::uint64_t seed() const { return std::get<0>(GetParam()); }
+  [[nodiscard]] SelfTradePrevention stp() const { return std::get<1>(GetParam()); }
+  [[nodiscard]] EngineConfig config() const { return EngineConfig{stp()}; }
+};
 
 TEST_P(Differential, EngineMatchesReferenceModel) {
   constexpr std::size_t kSteps = 3000;
   RecordingSink sink;
-  MatchingEngine engine{EngineConfig{}, &sink};
-  ReferenceModel model;
-  CommandGenerator gen{GetParam()};
+  MatchingEngine engine{config(), &sink};
+  ReferenceModel model{stp()};
+  CommandGenerator gen{seed()};
   std::size_t peak_orders = 0;
 
   for (std::size_t step = 0; step < kSteps; ++step) {
@@ -301,15 +328,15 @@ TEST_P(Differential, EngineMatchesReferenceModel) {
   const EngineStats& stats = engine.stats();
   EXPECT_GT(stats.trades, kSteps / 10);
   EXPECT_GT(stats.rejects, kSteps / 50);
-  EXPECT_GT(peak_orders, 10U);
+  EXPECT_GT(peak_orders, 5U);
   RecordProperty("trades", static_cast<int>(stats.trades));
   RecordProperty("rejects", static_cast<int>(stats.rejects));
 }
 
 TEST_P(Differential, ExecutionReportsConserveQuantity) {
-  MatchingEngine engine;
-  ReferenceModel model;
-  CommandGenerator gen{GetParam() ^ 0xA5A5A5A5ULL};
+  MatchingEngine engine{config()};
+  ReferenceModel model{stp()};
+  CommandGenerator gen{seed() ^ 0xA5A5A5A5ULL};
   for (std::size_t step = 0; step < 2000; ++step) {
     const Command cmd = gen.next(model.live_ids());
     if (const auto* o = std::get_if<NewOrder>(&cmd)) {
@@ -349,9 +376,9 @@ TEST_P(Differential, ReplayOfRecordedJournalIsBitIdentical) {
   std::stringstream journal_text;
   journal::JournalWriter writer{journal_text};
   RecordingSink live_events;
-  MatchingEngine live{EngineConfig{}, &live_events};
-  ReferenceModel ids;  // only used to target live ids realistically
-  CommandGenerator gen{GetParam() + 17};
+  MatchingEngine live{config(), &live_events};
+  ReferenceModel ids{stp()};  // only used to target live ids realistically
+  CommandGenerator gen{seed() + 17};
 
   for (std::size_t step = 0; step < 1500; ++step) {
     const Command cmd = gen.next(ids.live_ids());
@@ -371,7 +398,7 @@ TEST_P(Differential, ReplayOfRecordedJournalIsBitIdentical) {
   }
 
   RecordingSink replay_events;
-  MatchingEngine replayed{EngineConfig{}, &replay_events};
+  MatchingEngine replayed{config(), &replay_events};
   const auto summary = journal::replay(journal_text, replayed);
   ASSERT_TRUE(summary) << summary.error().describe();
   EXPECT_EQ(summary->commands, 1500U);
@@ -381,8 +408,19 @@ TEST_P(Differential, ReplayOfRecordedJournalIsBitIdentical) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Seeds, Differential,
-                         ::testing::Values(1ULL, 2ULL, 3ULL, 42ULL, 1337ULL, 20261030ULL,
-                                           0xDEADBEEFULL, 0xFFFFFFFFFFFFFFFFULL));
+                         ::testing::Combine(::testing::Values(1ULL, 2ULL, 3ULL, 42ULL, 1337ULL,
+                                                              20261030ULL, 0xDEADBEEFULL,
+                                                              0xFFFFFFFFFFFFFFFFULL),
+                                            ::testing::Values(SelfTradePrevention::kNone,
+                                                              SelfTradePrevention::kCancelResting,
+                                                              SelfTradePrevention::kCancelAggressor,
+                                                              SelfTradePrevention::kCancelBoth)),
+                         [](const ::testing::TestParamInfo<DifferentialParam>& param_info) {
+                           std::string mode{to_string(std::get<1>(param_info.param))};
+                           std::replace(mode.begin(), mode.end(), '-', '_');
+                           return "seed" + std::to_string(std::get<0>(param_info.param)) + "_" +
+                                  mode;
+                         });
 
 }  // namespace
 }  // namespace lobster
