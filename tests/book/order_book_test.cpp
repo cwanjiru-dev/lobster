@@ -165,6 +165,32 @@ TEST_F(OrderBookTest, ExecutableQuantityRespectsLimitAndCap) {
   EXPECT_EQ(book.executable_quantity(Side::kSell, std::nullopt, Quantity{15}), kZeroQuantity);
 }
 
+TEST_F(OrderBookTest, ExecutableQuantityIfAppliesDecisionsInPriorityOrder) {
+  add(make(1, Side::kSell, 100, 10, /*account=*/1));
+  add(make(2, Side::kSell, 100, 10, /*account=*/2));
+  add(make(3, Side::kSell, 101, 10, /*account=*/1));
+  add(make(4, Side::kSell, 102, 10, /*account=*/3));
+
+  const auto for_account = [](std::uint32_t acct, LiquidityDecision verdict) {
+    return [acct, verdict](const RestingOrder& o) {
+      return o.account == AccountId{acct} ? verdict : LiquidityDecision::kCount;
+    };
+  };
+  const Quantity cap{1000};
+  EXPECT_EQ(book.executable_quantity_if(Side::kBuy, Price{101}, cap,
+                                        for_account(1, LiquidityDecision::kCount)),
+            Quantity{30});
+  EXPECT_EQ(book.executable_quantity_if(Side::kBuy, Price{101}, cap,
+                                        for_account(1, LiquidityDecision::kSkip)),
+            Quantity{10});
+  EXPECT_EQ(book.executable_quantity_if(Side::kBuy, std::nullopt, cap,
+                                        for_account(2, LiquidityDecision::kStop)),
+            Quantity{10});
+  EXPECT_EQ(book.executable_quantity_if(Side::kBuy, std::nullopt, Quantity{25},
+                                        for_account(9, LiquidityDecision::kStop)),
+            Quantity{25});
+}
+
 TEST_F(OrderBookTest, StateHashIsOrderSensitive) {
   OrderBook a;
   OrderBook b;

@@ -7,6 +7,7 @@
 
 #include "lobster/core/error.hpp"
 #include "lobster/core/types.hpp"
+#include "lobster/engine/matching_engine.hpp"
 
 namespace lobster {
 
@@ -17,6 +18,12 @@ void PrintTo(StrongInt<Tag, Rep, Arithmetic> value, std::ostream* os) {
 
 inline void PrintTo(ErrorCode code, std::ostream* os) {
   *os << to_string(code);
+}
+inline void PrintTo(OrderStatus status, std::ostream* os) {
+  *os << to_string(status);
+}
+inline void PrintTo(SelfTradePrevention mode, std::ostream* os) {
+  *os << to_string(mode);
 }
 inline void PrintTo(Side side, std::ostream* os) {
   *os << to_string(side);

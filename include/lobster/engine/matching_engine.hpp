@@ -109,6 +109,9 @@ class MatchingEngine {
   };
 
   [[nodiscard]] Expected<void> validate(const NewOrder& order) const;
+  /// Quantity `order` would actually execute right now, honouring
+  /// self-trade prevention. Used for the side-effect-free FOK check.
+  [[nodiscard]] Quantity fillable_quantity(const NewOrder& order, std::optional<Price> limit) const;
   /// Matches, then rests or cancels the remainder. Never fails.
   ExecutionReport execute_aggressor(const Aggressor& aggressor, Quantity quantity);
   Unexpected<Error> reject(OrderId id, Error error);

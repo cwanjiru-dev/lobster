@@ -81,10 +81,14 @@ class ReferenceModel {
     if (market && best(opposite(o.side)) == nullptr) return reject(r, ErrorCode::kNoLiquidity);
     if (o.time_in_force == TimeInForce::kFillOrKill) {
       Quantity available{};
-      for (const RestingOrder& rest : orders_) {
-        if (rest.side == opposite(o.side) && (market || crosses(o.side, limit, rest.price))) {
-          available += rest.remaining;
+      // Walk in priority order, applying the same STP outcome matching would.
+      for (const RestingOrder& rest : side(opposite(o.side))) {
+        if (!market && !crosses(o.side, limit, rest.price)) break;
+        if (stp_ != SelfTradePrevention::kNone && rest.account == o.account) {
+          if (stp_ == SelfTradePrevention::kCancelResting) continue;
+          break;
         }
+        available += rest.remaining;
       }
       if (available < o.quantity) return reject(r, ErrorCode::kInsufficientLiquidity);
     }
@@ -345,6 +349,10 @@ TEST_P(Differential, ExecutionReportsConserveQuantity) {
       if (!report) continue;
       const Quantity resting = report->resting;
       EXPECT_LE(report->filled + resting, o->quantity);
+      if (o->time_in_force == TimeInForce::kFillOrKill) {
+        EXPECT_EQ(report->status, OrderStatus::kFilled)
+            << "an accepted FOK must fill completely: " << journal::format_command(cmd);
+      }
       switch (report->status) {
         case OrderStatus::kFilled:
           EXPECT_EQ(report->filled, o->quantity);

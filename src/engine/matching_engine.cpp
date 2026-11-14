@@ -67,7 +67,7 @@ Expected<ExecutionReport> MatchingEngine::submit(const NewOrder& order) {
     return reject(order.id, Error{ErrorCode::kNoLiquidity});
   }
   if (order.time_in_force == TimeInForce::kFillOrKill &&
-      book_.executable_quantity(order.side, crossing_limit, order.quantity) < order.quantity) {
+      fillable_quantity(order, crossing_limit) < order.quantity) {
     return reject(order.id, Error{ErrorCode::kInsufficientLiquidity});
   }
 
@@ -143,6 +143,23 @@ Expected<void> MatchingEngine::validate(const NewOrder& order) const {
     return fail(ErrorCode::kDuplicateOrderId, std::to_string(order.id.value()));
   }
   return {};
+}
+
+Quantity MatchingEngine::fillable_quantity(const NewOrder& order,
+                                           std::optional<Price> limit) const {
+  const SelfTradePrevention stp = config_.self_trade_prevention;
+  if (stp == SelfTradePrevention::kNone) {
+    return book_.executable_quantity(order.side, limit, order.quantity);
+  }
+  // Mirror execute_aggressor(): own orders are either removed without
+  // trading (cancel-resting) or end matching altogether (the other modes).
+  const LiquidityDecision on_own_order = stp == SelfTradePrevention::kCancelResting
+                                             ? LiquidityDecision::kSkip
+                                             : LiquidityDecision::kStop;
+  return book_.executable_quantity_if(
+      order.side, limit, order.quantity, [&](const RestingOrder& resting) {
+        return resting.account == order.account ? on_own_order : LiquidityDecision::kCount;
+      });
 }
 
 ExecutionReport MatchingEngine::execute_aggressor(const Aggressor& aggressor, Quantity quantity) {

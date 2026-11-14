@@ -31,6 +31,13 @@ struct LevelSummary {
   friend bool operator==(const LevelSummary&, const LevelSummary&) = default;
 };
 
+/// Per-order verdict used by OrderBook::executable_quantity_if().
+enum class LiquidityDecision : std::uint8_t {
+  kCount,  ///< The order would trade; count its quantity.
+  kSkip,   ///< The order would be removed without trading; keep walking.
+  kStop,   ///< Matching would stop at this order; count nothing further.
+};
+
 class OrderBook {
  public:
   OrderBook() = default;
@@ -79,6 +86,34 @@ class OrderBook {
   /// than `cap`. Used for fill-or-kill pre-checks.
   [[nodiscard]] Quantity executable_quantity(Side aggressor_side, std::optional<Price> limit,
                                              Quantity cap) const noexcept;
+
+  /// As executable_quantity(), but asks `decide(const RestingOrder&)` about
+  /// every crossing order in priority order. O(orders) rather than
+  /// O(levels); use only when per-order rules (e.g. self-trade prevention)
+  /// change what would actually execute.
+  template <typename F>
+  [[nodiscard]] Quantity executable_quantity_if(Side aggressor_side, std::optional<Price> limit,
+                                                Quantity cap, F decide) const {
+    return visit_side(opposite(aggressor_side), [&](const auto& levels) {
+      Quantity available{};
+      for (const auto& [price, level] : levels) {
+        if (limit && !crosses(aggressor_side, *limit, price)) break;
+        for (const RestingOrder& order : level.orders()) {
+          switch (decide(order)) {
+            case LiquidityDecision::kCount:
+              available += order.remaining;
+              if (available >= cap) return cap;
+              break;
+            case LiquidityDecision::kSkip:
+              break;
+            case LiquidityDecision::kStop:
+              return available;
+          }
+        }
+      }
+      return available;
+    });
+  }
 
   /// Top `max_levels` aggregated levels on `side`, best first.
   [[nodiscard]] std::vector<LevelSummary> depth(Side side, std::size_t max_levels) const;

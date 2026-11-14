@@ -446,6 +446,44 @@ TEST_F(SelfTradeTest, ReplaceThatCrossesOwnOrderIsPrevented) {
   EXPECT_TRUE(engine->book().contains(OrderId{1}));
 }
 
+// Regression: the FOK liquidity pre-check counted the aggressor's own resting
+// orders, which self-trade prevention removes instead of trading. The FOK was
+// accepted, partially filled and then cancelled.
+TEST_F(SelfTradeTest, FokIgnoresOwnLiquidityUnderCancelResting) {
+  make_engine(SelfTradePrevention::kCancelResting);
+  submit(limit(1, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kMe));
+  submit(limit(2, Side::kSell, 101, 5, TimeInForce::kGoodTillCancel, kOther));
+  const auto hash = engine->book().state_hash();
+
+  const auto r = engine->submit(limit(3, Side::kBuy, 101, 10, TimeInForce::kFillOrKill, kMe));
+  ASSERT_FALSE(r);
+  EXPECT_EQ(r.error().code, ErrorCode::kInsufficientLiquidity);
+  EXPECT_EQ(engine->book().state_hash(), hash) << "rejected FOK must have no side effects";
+
+  // With enough third-party liquidity it fills, and the own order is still removed.
+  submit(limit(4, Side::kSell, 101, 5, TimeInForce::kGoodTillCancel, kOther));
+  EXPECT_EQ(submit(limit(5, Side::kBuy, 101, 10, TimeInForce::kFillOrKill, kMe)).status,
+            OrderStatus::kFilled);
+  EXPECT_FALSE(engine->book().contains(OrderId{1}));
+}
+
+TEST_F(SelfTradeTest, FokStopsCountingAtOwnOrderUnderCancelAggressor) {
+  for (const auto mode :
+       {SelfTradePrevention::kCancelAggressor, SelfTradePrevention::kCancelBoth}) {
+    SCOPED_TRACE(std::string{to_string(mode)});
+    make_engine(mode);
+    submit(limit(1, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kOther));
+    submit(limit(2, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kMe));
+    submit(limit(3, Side::kSell, 100, 5, TimeInForce::kGoodTillCancel, kOther));
+    // 15 crossing, but matching would halt at #2 after only 5.
+    EXPECT_EQ(
+        engine->submit(limit(4, Side::kBuy, 100, 10, TimeInForce::kFillOrKill, kMe)).error().code,
+        ErrorCode::kInsufficientLiquidity);
+    EXPECT_EQ(submit(limit(5, Side::kBuy, 100, 5, TimeInForce::kFillOrKill, kMe)).status,
+              OrderStatus::kFilled);
+  }
+}
+
 TEST(Engine, WorksWithoutSink) {
   MatchingEngine engine;
   ASSERT_TRUE(engine.submit(limit(1, Side::kBuy, 100, 1)));
