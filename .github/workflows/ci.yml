@@ -64,7 +64,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          ninja-build libclang-rt-18-dev
 
       # GoogleTest is fetched so it is built with the same instrumentation.
       - name: Configure

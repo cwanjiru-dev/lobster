@@ -6,6 +6,7 @@
 /// consumer can rebuild the book (or audit it) from events alone.
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -99,6 +100,15 @@ class RecordingSink final : public EventSink {
 
   [[nodiscard]] const std::vector<Event>& events() const noexcept { return events_; }
   void clear() noexcept { events_.clear(); }
+
+  /// The most recent event body of type T, if any.
+  template <typename T>
+  [[nodiscard]] std::optional<T> last() const {
+    for (auto it = events_.rbegin(); it != events_.rend(); ++it) {
+      if (const T* body = std::get_if<T>(&it->body)) return *body;
+    }
+    return std::nullopt;
+  }
 
   /// All event bodies of type T, in order.
   template <typename T>

@@ -120,7 +120,7 @@ TEST_F(EngineTest, SweepsLevelsAndRestsRemainderAtLimit) {
   EXPECT_EQ(report.resting, Quantity{10});
   EXPECT_EQ(engine.book().best_price(Side::kBuy), Price{102});
   EXPECT_EQ(engine.book().best_price(Side::kSell), Price{103});
-  EXPECT_EQ(sink.of_type<OrderRested>().back().quantity, Quantity{10});
+  EXPECT_EQ(sink.last<OrderRested>().value().quantity, Quantity{10});
 }
 
 // --------------------------------------------------------------------- IOC
@@ -270,7 +270,7 @@ TEST_F(EngineTest, CancelReportsOpenQuantity) {
   rest(1, Side::kSell, 100, 10);
   ok(limit(2, Side::kBuy, 100, 4));
   ASSERT_TRUE(engine.cancel(CancelOrder{OrderId{1}}));
-  EXPECT_EQ(sink.of_type<OrderCancelled>().back(),
+  EXPECT_EQ(sink.last<OrderCancelled>().value(),
             (OrderCancelled{OrderId{1}, Quantity{6}, CancelReason::kUserRequested}));
   EXPECT_TRUE(engine.book().empty());
 }
@@ -290,7 +290,7 @@ TEST_F(EngineTest, ReplaceDownKeepsPriority) {
   const auto r = engine.replace(ReplaceOrder{OrderId{1}, Price{100}, Quantity{3}});
   ASSERT_TRUE(r);
   EXPECT_EQ(r->resting, Quantity{3});
-  EXPECT_TRUE(sink.of_type<OrderReplaced>().back().priority_retained);
+  EXPECT_TRUE(sink.last<OrderReplaced>().value().priority_retained);
   EXPECT_EQ(engine.book().best(Side::kBuy)->id, OrderId{1});
 }
 
@@ -298,7 +298,7 @@ TEST_F(EngineTest, ReplaceUpLosesPriority) {
   rest(1, Side::kBuy, 100, 10);
   rest(2, Side::kBuy, 100, 10);
   ASSERT_TRUE(engine.replace(ReplaceOrder{OrderId{1}, Price{100}, Quantity{11}}));
-  EXPECT_FALSE(sink.of_type<OrderReplaced>().back().priority_retained);
+  EXPECT_FALSE(sink.last<OrderReplaced>().value().priority_retained);
   EXPECT_EQ(engine.book().best(Side::kBuy)->id, OrderId{2});
   EXPECT_EQ(engine.book().find(OrderId{1})->remaining, Quantity{11});
 }
@@ -403,7 +403,7 @@ TEST_F(SelfTradeTest, CancelAggressorKeepsEarlierFillsAndRestingOrder) {
 
   EXPECT_EQ(report,
             (ExecutionReport{OrderId{3}, OrderStatus::kCancelled, Quantity{5}, kZeroQuantity}));
-  EXPECT_EQ(sink.of_type<OrderCancelled>().back(),
+  EXPECT_EQ(sink.last<OrderCancelled>().value(),
             (OrderCancelled{OrderId{3}, Quantity{3}, CancelReason::kSelfTrade}));
   EXPECT_TRUE(engine->book().contains(OrderId{2}));
   EXPECT_FALSE(engine->book().contains(OrderId{3})) << "a killed GTC remainder must not rest";

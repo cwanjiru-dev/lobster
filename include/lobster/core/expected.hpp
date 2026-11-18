@@ -111,11 +111,11 @@ class [[nodiscard]] Expected {
 
   [[nodiscard]] constexpr const E& error() const& noexcept {
     LOBSTER_ASSERT(!has_value(), "Expected::error() called on a value");
-    return *std::get_if<1>(&storage_);
+    return std::get<1>(storage_);
   }
   [[nodiscard]] constexpr E&& error() && noexcept {
     LOBSTER_ASSERT(!has_value(), "Expected::error() called on a value");
-    return std::move(*std::get_if<1>(&storage_));
+    return std::get<1>(std::move(storage_));
   }
 
   [[nodiscard]] constexpr T& operator*() & noexcept { return *checked_ptr(); }
@@ -161,11 +161,11 @@ class [[nodiscard]] Expected {
   }
   constexpr T* checked_ptr() noexcept {
     LOBSTER_ASSERT(has_value(), "Expected dereferenced while holding an error");
-    return std::get_if<0>(&storage_);
+    return &std::get<0>(storage_);
   }
   constexpr const T* checked_ptr() const noexcept {
     LOBSTER_ASSERT(has_value(), "Expected dereferenced while holding an error");
-    return std::get_if<0>(&storage_);
+    return &std::get<0>(storage_);
   }
 
   std::variant<T, E> storage_;
