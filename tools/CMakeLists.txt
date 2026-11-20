@@ -26,3 +26,12 @@ if(LOBSTER_BUILD_TESTS)
   add_test(NAME cli.example_embed COMMAND lobster-example-embed)
   set_tests_properties(cli.example_embed PROPERTIES PASS_REGULAR_EXPRESSION "duplicate_order_id")
 endif()
+
+add_executable(lobster-bench ${PROJECT_SOURCE_DIR}/bench/lobster_bench.cpp)
+target_link_libraries(lobster-bench PRIVATE lobster::lobster)
+lobster_set_warnings(lobster-bench)
+
+if(LOBSTER_BUILD_TESTS)
+  add_test(NAME bench.smoke COMMAND lobster-bench --commands 20000 --stp cancel-resting)
+  set_tests_properties(bench.smoke PROPERTIES PASS_REGULAR_EXPRESSION "state_hash")
+endif()
