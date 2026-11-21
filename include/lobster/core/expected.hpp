@@ -109,14 +109,8 @@ class [[nodiscard]] Expected {
     return std::get<0>(std::move(storage_));
   }
 
-  [[nodiscard]] constexpr const E& error() const& noexcept {
-    LOBSTER_ASSERT(!has_value(), "Expected::error() called on a value");
-    return std::get<1>(storage_);
-  }
-  [[nodiscard]] constexpr E&& error() && noexcept {
-    LOBSTER_ASSERT(!has_value(), "Expected::error() called on a value");
-    return std::get<1>(std::move(storage_));
-  }
+  [[nodiscard]] constexpr const E& error() const& noexcept { return *checked_error(); }
+  [[nodiscard]] constexpr E&& error() && noexcept { return std::move(*checked_error()); }
 
   [[nodiscard]] constexpr T& operator*() & noexcept { return *checked_ptr(); }
   [[nodiscard]] constexpr const T& operator*() const& noexcept { return *checked_ptr(); }
@@ -159,13 +153,29 @@ class [[nodiscard]] Expected {
   constexpr void check_value() const {
     if (!has_value()) throw BadExpectedAccess{};
   }
+  // The pointer itself is asserted (rather than has_value()) so that both
+  // compilers' null-dereference analysis and clang-tidy can see it is never
+  // null past the check; std::get would add an unreachable throwing path to
+  // these noexcept accessors.
   constexpr T* checked_ptr() noexcept {
-    LOBSTER_ASSERT(has_value(), "Expected dereferenced while holding an error");
-    return &std::get<0>(storage_);
+    T* ptr = std::get_if<0>(&storage_);
+    LOBSTER_ASSERT(ptr != nullptr, "Expected dereferenced while holding an error");
+    return ptr;
   }
   constexpr const T* checked_ptr() const noexcept {
-    LOBSTER_ASSERT(has_value(), "Expected dereferenced while holding an error");
-    return &std::get<0>(storage_);
+    const T* ptr = std::get_if<0>(&storage_);
+    LOBSTER_ASSERT(ptr != nullptr, "Expected dereferenced while holding an error");
+    return ptr;
+  }
+  constexpr E* checked_error() noexcept {
+    E* ptr = std::get_if<1>(&storage_);
+    LOBSTER_ASSERT(ptr != nullptr, "Expected::error() called on a value");
+    return ptr;
+  }
+  constexpr const E* checked_error() const noexcept {
+    const E* ptr = std::get_if<1>(&storage_);
+    LOBSTER_ASSERT(ptr != nullptr, "Expected::error() called on a value");
+    return ptr;
   }
 
   std::variant<T, E> storage_;

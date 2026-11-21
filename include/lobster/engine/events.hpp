@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <ranges>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -104,8 +105,8 @@ class RecordingSink final : public EventSink {
   /// The most recent event body of type T, if any.
   template <typename T>
   [[nodiscard]] std::optional<T> last() const {
-    for (auto it = events_.rbegin(); it != events_.rend(); ++it) {
-      if (const T* body = std::get_if<T>(&it->body)) return *body;
+    for (const Event& event : events_ | std::views::reverse) {
+      if (const T* body = std::get_if<T>(&event.body)) return *body;
     }
     return std::nullopt;
   }
