@@ -9,6 +9,7 @@
 /// randomness, no floating point and no dependency on hash-map iteration
 /// order anywhere in the matching path.
 
+#include <cstddef>
 #include <cstdint>
 
 #include "lobster/book/order_book.hpp"
@@ -58,6 +59,10 @@ enum class SelfTradePrevention : std::uint8_t {
 
 struct EngineConfig {
   SelfTradePrevention self_trade_prevention{SelfTradePrevention::kNone};
+  /// Capacity hint for the order index. 0 = grow on demand. Setting it to
+  /// the expected peak number of resting orders removes rehash pauses from
+  /// the latency tail at the cost of memory reserved up front.
+  std::size_t expected_resting_orders{0};
 
   friend bool operator==(const EngineConfig&, const EngineConfig&) = default;
 };
@@ -66,8 +71,11 @@ class MatchingEngine {
  public:
   /// `sink` is optional and non-owning; it must outlive the engine or be
   /// detached with set_sink(nullptr) first.
-  explicit MatchingEngine(EngineConfig config = {}, EventSink* sink = nullptr) noexcept
-      : config_(config), sink_(sink) {}
+  /// May throw std::bad_alloc if `config.expected_resting_orders` is set.
+  explicit MatchingEngine(EngineConfig config = {}, EventSink* sink = nullptr)
+      : config_(config), sink_(sink) {
+    if (config_.expected_resting_orders > 0) book_.reserve(config_.expected_resting_orders);
+  }
 
   MatchingEngine(const MatchingEngine&) = delete;
   MatchingEngine& operator=(const MatchingEngine&) = delete;

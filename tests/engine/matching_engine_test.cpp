@@ -484,6 +484,19 @@ TEST_F(SelfTradeTest, FokStopsCountingAtOwnOrderUnderCancelAggressor) {
   }
 }
 
+TEST(Engine, ReservationDoesNotChangeBehaviour) {
+  MatchingEngine plain;
+  MatchingEngine reserved{EngineConfig{SelfTradePrevention::kNone, 1024}};
+  for (std::uint64_t id = 1; id <= 200; ++id) {
+    const auto side = id % 2 == 0 ? Side::kBuy : Side::kSell;
+    const auto price = static_cast<std::int64_t>(100 + (id % 7));
+    const auto o = limit(id, side, price, static_cast<std::int64_t>(id % 13 + 1));
+    EXPECT_EQ(plain.submit(o).has_value(), reserved.submit(o).has_value());
+  }
+  EXPECT_EQ(plain.book().state_hash(), reserved.book().state_hash());
+  EXPECT_EQ(plain.last_sequence(), reserved.last_sequence());
+}
+
 TEST(Engine, WorksWithoutSink) {
   MatchingEngine engine;
   ASSERT_TRUE(engine.submit(limit(1, Side::kBuy, 100, 1)));

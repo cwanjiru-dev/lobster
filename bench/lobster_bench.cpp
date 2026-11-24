@@ -1,6 +1,6 @@
 // lobster-bench: single-threaded throughput and latency of the matching engine.
 //
-//   lobster-bench [--commands N] [--seed S] [--stp MODE]
+//   lobster-bench [--commands N] [--seed S] [--stp MODE] [--reserve N]
 //
 // The workload is generated up front (so generation cost is not measured)
 // and resembles a busy continuous session: ~55% new limit orders clustered
@@ -48,6 +48,7 @@ struct Options {
   std::size_t commands = 2'000'000;
   std::uint64_t seed = 1;
   lobster::SelfTradePrevention stp = lobster::SelfTradePrevention::kNone;
+  std::size_t reserve = 0;
 };
 
 template <typename T>
@@ -61,9 +62,11 @@ std::optional<Options> parse_args(std::span<char*> args) {
   for (std::size_t i = 1; i < args.size(); ++i) {
     const std::string_view arg{args[i]};
     const bool has_value = i + 1 < args.size();
-    if (arg == "--commands" && has_value && parse_int(args[i + 1], opts.commands)) {
-      ++i;
-    } else if (arg == "--seed" && has_value && parse_int(args[i + 1], opts.seed)) {
+    const bool numeric_ok =
+        has_value && ((arg == "--commands" && parse_int(args[i + 1], opts.commands)) ||
+                      (arg == "--seed" && parse_int(args[i + 1], opts.seed)) ||
+                      (arg == "--reserve" && parse_int(args[i + 1], opts.reserve)));
+    if (numeric_ok) {
       ++i;
     } else if (arg == "--stp" && has_value) {
       const std::string_view mode{args[++i]};
@@ -136,12 +139,12 @@ std::vector<lobster::Command> make_workload(const Options& opts) {
 int main(int argc, char** argv) {
   const auto opts = parse_args(std::span<char*>{argv, static_cast<std::size_t>(argc)});
   if (!opts) {
-    std::cerr << "usage: lobster-bench [--commands N] [--seed S] [--stp MODE]\n";
+    std::cerr << "usage: lobster-bench [--commands N] [--seed S] [--stp MODE] [--reserve N]\n";
     return 2;
   }
 
   const auto workload = make_workload(*opts);
-  lobster::MatchingEngine engine{lobster::EngineConfig{opts->stp}};
+  lobster::MatchingEngine engine{lobster::EngineConfig{opts->stp, opts->reserve}};
   std::vector<std::int64_t> latencies_ns;
   latencies_ns.reserve(workload.size());
 

@@ -53,6 +53,10 @@ class OrderBook {
 
   // ---------------------------------------------------------------- mutation
 
+  /// Pre-sizes the id index for `orders` resting orders, so the index never
+  /// rehashes (an O(n) pause) while the book stays below that size.
+  void reserve(std::size_t orders) { index_.reserve(orders); }
+
   /// Adds an order at the back of its price level.
   /// Errors: kDuplicateOrderId, kInvalidPrice, kInvalidQuantity.
   Expected<void> add(const RestingOrder& order);
