@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
   lobster
-  VERSION 0.1.0
+  VERSION 0.2.0
   DESCRIPTION "Deterministic limit order book and matching engine"
   HOMEPAGE_URL "https://github.com/cwanjiru-dev/lobster"
   LANGUAGES CXX)
