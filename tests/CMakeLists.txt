@@ -21,6 +21,7 @@ add_executable(
   lobster_tests
   core/expected_test.cpp
   core/types_test.cpp
+  core/to_string_test.cpp
   book/order_book_test.cpp
   book/price_level_test.cpp
   engine/matching_engine_test.cpp

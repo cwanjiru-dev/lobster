@@ -17,6 +17,8 @@ option(LOBSTER_BUILD_TOOLS "Build command-line tools and benchmarks" ${PROJECT_I
 option(LOBSTER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(LOBSTER_ENABLE_SANITIZERS "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
 option(LOBSTER_FETCH_GTEST "Always fetch GoogleTest instead of using a system copy" OFF)
+option(LOBSTER_BUILD_FUZZERS "Build libFuzzer targets (Clang only)" OFF)
+option(LOBSTER_ENABLE_COVERAGE "Instrument for gcov/llvm-cov line coverage" OFF)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
@@ -32,6 +34,18 @@ if(LOBSTER_ENABLE_SANITIZERS)
   lobster_enable_sanitizers()
 endif()
 
+if(LOBSTER_BUILD_FUZZERS)
+  # Instrument the library for coverage-guided fuzzing and catch memory and
+  # UB errors in it, not just in the fuzz drivers.
+  add_compile_options(-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+if(LOBSTER_ENABLE_COVERAGE)
+  add_compile_options(--coverage -O0 -g)
+  add_link_options(--coverage)
+endif()
+
 add_subdirectory(src)
 
 if(LOBSTER_BUILD_TESTS)
@@ -41,6 +55,10 @@ endif()
 
 if(LOBSTER_BUILD_TOOLS)
   add_subdirectory(tools)
+endif()
+
+if(LOBSTER_BUILD_FUZZERS)
+  add_subdirectory(fuzz)
 endif()
 
 # --------------------------------------------------------------------------

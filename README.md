@@ -51,6 +51,11 @@ cmake --preset asan && cmake --build --preset asan && ctest --preset asan
 # optimised build + benchmark
 cmake --preset release && cmake --build --preset release
 ./build/release/tools/lobster-bench --commands 2000000 --reserve 400000
+
+# fuzz the journal codec and the engine (Clang)
+cmake -S . -B build/fuzz -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DLOBSTER_BUILD_FUZZERS=ON \
+      -DLOBSTER_BUILD_TESTS=OFF -DLOBSTER_BUILD_TOOLS=OFF && cmake --build build/fuzz
+./build/fuzz/fuzz/lobster-fuzz-engine -dict=fuzz/journal.dict -max_total_time=60 fuzz/corpus/engine
 ```
 
 Without presets:
@@ -68,6 +73,8 @@ ctest --test-dir build --output-on-failure
 | `LOBSTER_WARNINGS_AS_ERRORS` | OFF (ON in presets/CI) | `-Werror` / `/WX` |
 | `LOBSTER_ENABLE_SANITIZERS` | OFF | ASan + UBSan on every target, abort on first report |
 | `LOBSTER_FETCH_GTEST` | OFF | Always fetch GoogleTest (so it shares sanitizer flags) |
+| `LOBSTER_BUILD_FUZZERS` | OFF | libFuzzer targets in `fuzz/` (Clang only) |
+| `LOBSTER_ENABLE_COVERAGE` | OFF | `--coverage` instrumentation for gcov/gcovr |
 
 ## Using the library
 
@@ -180,6 +187,8 @@ There are about 200 GoogleTest cases plus CLI smoke tests, and they run under GC
 | Unit tests | Each module's API and edge cases: boundary prices/quantities, duplicate ids, a book moved while orders are live, every codec error path (overflow, trailing tokens, CRLF), failed streams. Death tests cover contract violations. |
 | Differential tests | A deliberately naive reference matcher (flat vector, linear scans) and the real engine run 3,000-command random streams for 8 seeds × 4 STP modes. After every command they must agree on the result code, the trades and the whole book in priority order, and `OrderBook::validate()` must pass. |
 | Property tests | `ExecutionReport` conserves quantity, an accepted FOK is always `FILLED`, and replaying a recorded journal gives bit-identical events, statistics and state hash. |
+| Fuzzing | Two libFuzzer targets run under ASan+UBSan. `lobster-fuzz-codec` checks that every parsed command survives format → parse unchanged. `lobster-fuzz-engine` replays arbitrary journals in every STP mode and checks `OrderBook::validate()` after each command. A seed corpus and grammar dictionary live in `fuzz/`. |
+| Coverage | gcov line coverage of `src/` and `include/` is about 93%, and CI fails below 90%. |
 | Tooling | `lobster-replay` and `lobster-bench` run as CTest smoke tests. An out-of-tree consumer builds against the installed package. |
 
 The random generator is SplitMix64, not `std::uniform_int_distribution`, so a failing seed reproduces the same way on libstdc++, libc++ and MSVC.
@@ -192,6 +201,10 @@ The random generator is SplitMix64, not `std::uniform_int_distribution`, so a fa
 - **sanitizers:** ASan + UBSan with leak detection and `-fno-sanitize-recover=all`, under GCC and Clang. GoogleTest is built with the same instrumentation.
 - **static-analysis:** `clang-format --Werror` and `clang-tidy` (bugprone, cppcoreguidelines, clang-analyzer, modernize, performance, readability), with warnings treated as errors.
 - **package:** `cmake --install`, then build and run [`tests/package`](tests/package) through `find_package(lobster)`.
+- **fuzz:** each libFuzzer target for 60 seconds from the seed corpus. Crashing inputs are uploaded as artifacts.
+- **coverage:** gcov + gcovr with a 90% line-coverage gate. The report goes to the job summary and an HTML artifact.
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`. It runs the ASan+UBSan suite, builds a Release install tree (headers, static libraries, CMake package and `lobster-replay`) with `scripts/package-release.sh`, and publishes it with `SHA256SUMS` and notes taken from `CHANGELOG.md`. The tag must match `project(VERSION)`. Dependabot keeps the GitHub Actions up to date.
 
 ## Journal format
 
@@ -234,6 +247,8 @@ include/lobster/{core,book,engine,journal}/   public headers
 src/{core,book,engine,journal}/               implementation, one static library per module
 tests/                                        GoogleTest suites, printers, package consumer
 tools/  bench/  examples/                     CLI, benchmark, embedding example, sample journal
+fuzz/                                         libFuzzer targets, seed corpus, grammar dictionary
+scripts/                                      release packaging
 cmake/                                        warning policy, sanitizers, package config
 .github/workflows/ci.yml                      CI pipeline
 ```

@@ -22,6 +22,17 @@ CXX=clang++ cmake -S . -B build/tidy -G Ninja && cmake --build build/tidy
 run-clang-tidy -p build/tidy -quiet "$PWD/(src|tools|examples|bench)/"
 ```
 
+Parser or matching changes should also get a fuzzing run (Clang):
+
+```sh
+cmake -S . -B build/fuzz -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DLOBSTER_BUILD_FUZZERS=ON \
+      -DLOBSTER_BUILD_TESTS=OFF -DLOBSTER_BUILD_TOOLS=OFF && cmake --build build/fuzz
+./build/fuzz/fuzz/lobster-fuzz-codec  -dict=fuzz/journal.dict -max_total_time=300 fuzz/corpus/codec
+./build/fuzz/fuzz/lobster-fuzz-engine -dict=fuzz/journal.dict -max_total_time=300 fuzz/corpus/engine
+```
+
+If a fuzzer finds a crash, add the minimised input to the matching `fuzz/corpus/` directory along with a unit test.
+
 ## Rules of the road
 
 - **Determinism is a feature.** The matching path must not use wall-clock time, randomness, floating point, or iteration over unordered containers. If you need a new kind of state change, add an `Event`, so that replay stays complete.
@@ -40,4 +51,4 @@ Use `<area>: <imperative summary>` (for example `engine: …`, `book: …`, `jou
 ## Releasing
 
 1. Update `CHANGELOG.md` and the `VERSION` in the top-level `CMakeLists.txt`.
-2. Tag with `git tag -a vX.Y.Z -m "lobster X.Y.Z"`.
+2. Tag with `git tag -a vX.Y.Z -m "lobster X.Y.Z"` and push the tag. The release workflow runs the sanitizer suite, checks that the tag matches `project(VERSION)`, and publishes the install-tree archive with `SHA256SUMS`.

@@ -84,6 +84,76 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4 --no-tests=error
 
+  fuzz:
+    name: libFuzzer (codec + engine)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          ninja-build clang-18 libclang-rt-18-dev
+
+      - name: Build fuzzers
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_BUILD_TYPE=Debug \
+            -DLOBSTER_BUILD_FUZZERS=ON -DLOBSTER_BUILD_TESTS=OFF -DLOBSTER_BUILD_TOOLS=OFF \
+            -DLOBSTER_WARNINGS_AS_ERRORS=ON
+          cmake --build build --parallel
+
+      # Seed corpora live in fuzz/corpus; new inputs go to a scratch copy so the
+      # checked-in corpus stays small and reviewed.
+      - name: Fuzz each target for 60 seconds
+        run: |
+          set -euo pipefail
+          for target in codec engine; do
+            mkdir -p "corpus-$target" artifacts
+            cp "fuzz/corpus/$target"/* "corpus-$target"/
+            "./build/fuzz/lobster-fuzz-$target" -dict=fuzz/journal.dict \
+              -max_total_time=60 -print_final_stats=1 \
+              -artifact_prefix=artifacts/ "corpus-$target"
+          done
+
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: artifacts/
+
+  coverage:
+    name: line coverage (gcov)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+          pipx install gcovr==8.*
+
+      - name: Build and test with coverage
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_BUILD_TYPE=Debug \
+            -DLOBSTER_ENABLE_COVERAGE=ON -DLOBSTER_FETCH_GTEST=ON
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure --parallel 4
+
+      - name: Report
+        run: |
+          mkdir -p coverage
+          gcovr --root . --filter 'src/' --filter 'include/' \
+            --exclude-unreachable-branches --exclude-throw-branches \
+            --html-details coverage/index.html --markdown coverage/summary.md \
+            --print-summary --fail-under-line 90 build
+          cat coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+
   static-analysis:
     name: clang-format + clang-tidy
     runs-on: ubuntu-24.04

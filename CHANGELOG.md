@@ -9,6 +9,9 @@ change the API.
 
 ### Added
 - Security policy, code of conduct, structured issue forms and Dependabot updates for GitHub Actions.
+- libFuzzer targets for the journal codec (format/parse round trip) and the engine (book invariants after every command, all STP modes), with a seed corpus, a grammar dictionary and a CI fuzzing job.
+- `LOBSTER_ENABLE_COVERAGE` and a CI coverage job (gcovr, 90% line gate; currently about 93%).
+- Tests pinning the text form of every error code and engine enum.
 
 ## [0.2.0] - 2026-12-04
 
