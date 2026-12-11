@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Test (ASan + UBSan)
+        run: |
+          cmake -S . -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DLOBSTER_ENABLE_SANITIZERS=ON -DLOBSTER_FETCH_GTEST=ON -DLOBSTER_WARNINGS_AS_ERRORS=ON
+          cmake --build build/test --parallel
+          ctest --test-dir build/test --output-on-failure --parallel 4
+
+      - name: Build install tree and archive
+        run: scripts/package-release.sh "$GITHUB_REF_NAME"
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/      { exit }
+            found                  { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || echo "See CHANGELOG.md." > notes.md
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --title "lobster $GITHUB_REF_NAME"
+          --notes-file notes.md
+          --verify-tag
