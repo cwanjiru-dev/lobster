@@ -7,6 +7,9 @@ change the API.
 
 ## [Unreleased]
 
+### Added
+- Security policy, code of conduct, structured issue forms and Dependabot updates for GitHub Actions.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

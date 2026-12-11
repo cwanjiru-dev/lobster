@@ -250,6 +250,8 @@ cmake/                                        warning policy, sanitizers, packag
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Changes to matching semantics must update the reference model in `tests/engine/differential_test.cpp` too, because the two implementations are meant to agree.
 
+Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
